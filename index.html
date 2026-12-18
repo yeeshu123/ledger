@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LedgerWA — WhatsApp Accounting Ledger</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #09090b; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] { -moz-appearance: textfield; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Custom Delete Confirmation Modal (no native alert/confirm) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+      <h3 class="text-base font-semibold text-zinc-100">Delete Transaction?</h3>
+      <p class="mt-2 text-sm text-zinc-400">
+        This will permanently remove this entry from the cloud ledger.
+      </p>
+      <div class="mt-5 flex items-center justify-end gap-2">
+        <button id="confirmCancelBtn" type="button" class="rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition">
+          Cancel
+        </button>
+        <button id="confirmDeleteBtn" type="button" class="rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-rose-500 transition">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+
+    <!-- Minimal Header (No subtitle, no User ID) -->
+    <header class="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-emerald-400 shadow-sm">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h8M8 11h8M8 15h4M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1z" />
+          </svg>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <h1 class="text-lg font-semibold tracking-tight text-zinc-100">LedgerWA</h1>
+          <span id="cloudStatusBadge" class="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
+            <span id="cloudStatusDot" class="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="cloudStatusText">Connecting...</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 transition">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+          </svg>
+          Export CSV
+        </button>
+      </div>
+    </header>
+
+    <!-- Summary Metric Strip (Net Receivable = Rose, Net Payable = Emerald) -->
+    <section class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div class="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+        <p class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Net Receivable (Due)</p>
+        <p id="statReceivable" class="mt-1.5 font-mono text-xl font-semibold text-rose-400">₹0</p>
+      </div>
+      <div class="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+        <p class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Net Payable (Advance)</p>
+        <p id="statPayable" class="mt-1.5 font-mono text-xl font-semibold text-emerald-400">₹0</p>
+      </div>
+      <div class="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+        <p class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Active Customers / Entries</p>
+        <p class="mt-1.5 font-mono text-xl font-semibold text-zinc-100">
+          <span id="statCustomers">0</span>
+          <span class="text-sm font-normal text-zinc-500">/ <span id="statEntries">0</span></span>
+        </p>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+
+      <!-- Left Column: Entry Form & Live WhatsApp Preview -->
+      <div class="space-y-5 lg:col-span-5 xl:col-span-4">
+
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 shadow-sm">
+          <div class="mb-4 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-zinc-100">New Transaction</h2>
+            <span class="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] font-mono text-zinc-500">
+              Enter to Send
+            </span>
+          </div>
+
+          <form id="txForm" class="space-y-4" autocomplete="off">
+            <!-- WhatsApp Number -->
+            <div>
+              <label for="waNumber" class="mb-1.5 flex items-center justify-between text-xs font-medium text-zinc-400">
+                <span>WhatsApp Number</span>
+                <span class="text-[11px] font-mono text-zinc-500">+91 auto-added</span>
+              </label>
+              <div class="relative flex items-center">
+                <span class="pointer-events-none absolute left-3 font-mono text-xs text-zinc-500">+91</span>
+                <input
+                  id="waNumber"
+                  type="tel"
+                  inputmode="numeric"
+                  list="customerPhonesList"
+                  placeholder="9876543210"
+                  maxlength="14"
+                  required
+                  class="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pl-11 pr-3 font-mono text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/70 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
+                />
+              </div>
+              <datalist id="customerPhonesList"></datalist>
+            </div>
+
+            <!-- Customer Name -->
+            <div>
+              <label for="customerName" class="mb-1.5 flex items-center justify-between text-xs font-medium text-zinc-400">
+                <span>Customer Name</span>
+                <span id="prevBalanceBadge" class="hidden font-mono text-[11px]"></span>
+              </label>
+              <input
+                id="customerName"
+                type="text"
+                list="customerNamesList"
+                placeholder="e.g. Rahul Sharma"
+                required
+                class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/70 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
+              />
+              <datalist id="customerNamesList"></datalist>
+            </div>
+
+            <!-- 3 Fields: Cash Received, Bill Amount, Net (auto-calculated) -->
+            <div class="grid grid-cols-2 gap-3">
+              <!-- Cash Received -->
+              <div>
+                <label for="cashReceived" class="mb-1.5 block text-xs font-medium text-zinc-400">Cash Received</label>
+                <div class="relative">
+                  <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-zinc-500">₹</span>
+                  <input
+                    id="cashReceived"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0"
+                    class="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pl-7 pr-3 font-mono text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/70 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
+                  />
+                </div>
+              </div>
+
+              <!-- Bill Amount -->
+              <div>
+                <label for="billAmount" class="mb-1.5 block text-xs font-medium text-zinc-400">Bill Amount</label>
+                <div class="relative">
+                  <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-zinc-500">₹</span>
+                  <input
+                    id="billAmount"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Total bill amount"
+                    class="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pl-7 pr-3 font-mono text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/70 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- Net (Read-only, auto-calculated: Cash Received - Bill Amount) -->
+            <div>
+              <div class="mb-1.5 flex items-center justify-between">
+                <label for="netField" class="text-xs font-medium text-zinc-400">Net (Cash Received - Bill Amount)</label>
+                <span id="netStatusLabel" class="text-[11px] font-medium text-zinc-500"></span>
+              </div>
+              <div class="relative">
+                <input
+                  id="netField"
+                  type="text"
+                  readonly
+                  value="₹0"
+                  class="w-full rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2.5 font-mono text-sm font-semibold text-zinc-300 cursor-default focus:outline-none transition"
+                />
+              </div>
+            </div>
+
+            <!-- Particulars -->
+            <div>
+              <label for="txParticulars" class="mb-1.5 block text-xs font-medium text-zinc-400">Particulars</label>
+              <input
+                id="txParticulars"
+                type="text"
+                placeholder="e.g., Mobile recharge, Electricity bill, Cash received"
+                required
+                class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/70 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
+              />
+            </div>
+
+            <!-- Updated Running Balance Hint -->
+            <div class="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-xs">
+              <span class="text-zinc-500">Updated Total Balance</span>
+              <span id="updatedBalancePreview" class="font-mono font-semibold text-zinc-300">₹0</span>
+            </div>
+
+            <!-- Submit -->
+            <div class="pt-1 flex items-center gap-2">
+              <button
+                id="submitBtn"
+                type="submit"
+                class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 active:scale-[0.99] transition"
+              >
+                <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.01c-.24.68-1.42 1.3-1.96 1.38-.51.08-1.15.11-1.85-.11-.43-.14-.98-.32-1.69-.62-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.76-2.18 1.03-2.48.27-.3.59-.37.79-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.59.84 2.05.91 2.2.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.6.17.3.77 1.27 1.65 2.05 1.13 1.01 2.09 1.32 2.38 1.47.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.39-.25.67-.15.27.1 1.73.81 2.02.96.3.15.49.22.57.35.07.12.07.72-.17 1.4z" />
+                </svg>
+                Save &amp; Send WhatsApp
+              </button>
+              <button
+                id="clearFormBtn"
+                type="button"
+                title="Clear Form"
+                class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition"
+              >
+                Clear
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Live WhatsApp Message Preview (Hindi) -->
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <div class="mb-2.5 flex items-center justify-between">
+            <span class="text-xs font-medium text-zinc-400">Live WhatsApp Preview (Hindi)</span>
+            <button
+              id="copyPreviewBtn"
+              type="button"
+              class="text-[11px] font-medium text-zinc-400 hover:text-emerald-400 transition"
+            >
+              Copy text
+            </button>
+          </div>
+          <div class="rounded-xl border border-zinc-800/80 bg-zinc-950 p-3.5">
+            <pre id="waPreviewText" class="whitespace-pre-wrap font-mono text-xs leading-relaxed text-zinc-300"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Ledger & Customer Summary -->
+      <div class="lg:col-span-7 xl:col-span-8">
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 shadow-sm overflow-hidden">
+
+          <!-- Tabs & Search -->
+          <div class="flex flex-col gap-3 border-b border-zinc-800 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+              <button
+                id="tabLedger"
+                type="button"
+                class="rounded-lg bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition"
+              >
+                Recent Transactions
+              </button>
+              <button
+                id="tabCustomers"
+                type="button"
+                class="rounded-lg px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition"
+              >
+                Customer Summary
+              </button>
+            </div>
+
+            <div class="relative w-full sm:w-64">
+              <svg class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+              </svg>
+              <input
+                id="searchInput"
+                type="text"
+                placeholder="Search name, phone, particulars..."
+                class="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-1.5 pl-9 pr-3 text-xs text-zinc-200 placeholder-zinc-500 focus:border-emerald-500/60 focus:outline-none transition"
+              />
+            </div>
+          </div>
+
+          <!-- Recent Transactions Table -->
+          <div id="viewLedger" class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-zinc-800/80 bg-zinc-950/60 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">Date &amp; Time</th>
+                  <th class="px-4 py-3">Customer Name</th>
+                  <th class="px-4 py-3 text-right whitespace-nowrap">Cash Received</th>
+                  <th class="px-4 py-3 text-right whitespace-nowrap">Bill Amount</th>
+                  <th class="px-4 py-3 text-right whitespace-nowrap">Net</th>
+                  <th class="px-4 py-3">Particulars</th>
+                  <th class="px-4 py-3 text-right whitespace-nowrap">Balance After</th>
+                  <th class="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="transactionsTbody" class="divide-y divide-zinc-800/60">
+                <tr>
+                  <td colspan="8" class="px-4 py-12 text-center text-sm text-zinc-500">
+                    No transactions yet. Add your first entry on the left.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Customer Summary Table -->
+          <div id="viewCustomers" class="hidden overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-zinc-800/80 bg-zinc-950/60 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                <tr>
+                  <th class="px-4 py-3">Customer Name</th>
+                  <th class="px-4 py-3">WhatsApp</th>
+                  <th class="px-4 py-3 text-center">Entries</th>
+                  <th class="px-4 py-3 text-right">Balance</th>
+                  <th class="px-4 py-3 text-right">Quick Load</th>
+                </tr>
+              </thead>
+              <tbody id="customersTbody" class="divide-y divide-zinc-800/60">
+                <tr>
+                  <td colspan="5" class="px-4 py-12 text-center text-sm text-zinc-500">
+                    No customers yet. Add your first transaction on the left.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Firebase + App Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      deleteDoc,
+      doc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Environment-injected Firebase config & App ID
+    const appId = typeof __app_id !== "undefined" ? __app_id : "ledgerwa-default";
+    const firebaseConfig = {
+      apiKey: "AIzaSyCGZCgVReb_PxAYhDR_YelMvwg08lWenRU",
+      authDomain: "ledgerwa-shop.firebaseapp.com",
+      projectId: "ledgerwa-shop",
+      storageBucket: "ledgerwa-shop.firebasestorage.app",
+      messagingSenderId: "732745510182",
+      appId: "1:732745510182:web:ddfab1bf7af46455b6e5e7"
+    };
+
+    // State
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubscribeTx = null;
+
+    let transactions = [];
+    let customersMap = new Map();
+    let pendingDeleteId = null;
+
+    // Helpers
+    function normalizePhone(raw) {
+      const digits = String(raw || "").replace(/\D/g, "");
+      if (digits.length === 12 && digits.startsWith("91")) {
+        return digits.slice(2);
+      }
+      if (digits.length > 10) {
+        return digits.slice(-10);
+      }
+      return digits;
+    }
+
+    function formatINR(num) {
+      const val = Number(num) || 0;
+      return val.toLocaleString("en-IN", {
+        minimumFractionDigits: val % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function formatSignedINR(num) {
+      const val = Number(num) || 0;
+      if (val > 0) return `+₹${formatINR(val)}`;
+      if (val < 0) return `-₹${formatINR(Math.abs(val))}`;
+      return "₹0";
+    }
+
+    function formatDateTime(ts) {
+      if (!ts) return "—";
+      const d = new Date(ts);
+      const day = String(d.getDate()).padStart(2, "0");
+      const month = String(d.getMonth() + 1).padStart(2, "0");
+      const year = d.getFullYear();
+      const time = d.toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+      });
+      return `${day}/${month}/${year}, ${time.toUpperCase()}`;
+    }
+
+    function esc(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Backward compatibility helper: normalize both new (cashReceived/billAmount) and legacy (type/amount) docs
+    function normalizeTx(tx) {
+      const hasNewFields = tx.cashReceived !== undefined || tx.billAmount !== undefined;
+      let cashReceived = 0;
+      let billAmount = 0;
+
+      if (hasNewFields) {
+        cashReceived = Math.max(0, Number(tx.cashReceived) || 0);
+        billAmount = Math.max(0, Number(tx.billAmount) || 0);
+      } else {
+        const amt = Math.abs(Number(tx.amount) || 0);
+        const isDebit = tx.type === "-" || tx.type === "minus";
+        if (isDebit) {
+          cashReceived = 0;
+          billAmount = amt;
+        } else {
+          cashReceived = amt;
+          billAmount = 0;
+        }
+      }
+
+      const net = Number((cashReceived - billAmount).toFixed(2));
+      return {
+        ...tx,
+        phone: normalizePhone(tx.phone),
+        name: tx.name || "Unknown",
+        cashReceived,
+        billAmount,
+        net,
+        particulars: tx.particulars || tx.reason || "",
+        timestamp: Number(tx.timestamp) || 0
+      };
+    }
+
+    // Hindi WhatsApp Message Builder using String.fromCodePoint for ALL emojis
+    function buildWhatsAppMessage({ name, cashReceived, billAmount, particulars, updatedBalance, timestamp }) {
+      const bank = String.fromCodePoint(0x1F3E6);     // 🏦
+      const calendar = String.fromCodePoint(0x1F4C5); // 📅
+      const person = String.fromCodePoint(0x1F464);   // 👤
+      const memo = String.fromCodePoint(0x1F4DD);     // 📝
+      const cash = String.fromCodePoint(0x1F4B5);     // 💵
+      const receipt = String.fromCodePoint(0x1F9FE);  // 🧾
+      const redDot = String.fromCodePoint(0x1F534);   // 🔴
+      const greenDot = String.fromCodePoint(0x1F7E2); // 🟢
+      const whiteDot = String.fromCodePoint(0x26AA);  // ⚪
+      const moneyBag = String.fromCodePoint(0x1F4B0); // 💰
+
+      const divider = "───────────────────────────";
+      const safeName = (name || "").trim() || "[नाम]";
+      const safeParticulars = (particulars || "").trim() || "[विवरण]";
+      const cashNum = Math.abs(Number(cashReceived) || 0);
+      const billNum = Math.abs(Number(billAmount) || 0);
+      const net = Number((cashNum - billNum).toFixed(2));
+      const newBalance = Number(updatedBalance) || 0;
+      const dateTimeStr = formatDateTime(timestamp || Date.now());
+
+      // Net line for THIS transaction
+      let netLine = "";
+      if (net < 0) {
+        netLine = `${redDot} *नेट:* -₹${formatINR(Math.abs(net))} (बाकी)`;
+      } else if (net > 0) {
+        netLine = `${greenDot} *नेट:* +₹${formatINR(net)} (जमा)`;
+      } else {
+        netLine = `${whiteDot} *नेट:* ₹0`;
+      }
+
+      // Total balance line (कुल शेष राशि)
+      let balanceLine = "";
+      if (newBalance < 0) {
+        balanceLine = `${redDot} *कुल शेष राशि:* ₹${formatINR(Math.abs(newBalance))} (बाकी)`;
+      } else if (newBalance > 0) {
+        balanceLine = `${greenDot} *कुल शेष राशि:* ₹${formatINR(newBalance)} (जमा)`;
+      } else {
+        balanceLine = `${moneyBag} *कुल शेष राशि:* ₹0`;
+      }
+
+      const lines = [
+        `${bank} *साहू ग्राहक सेवा केंद्र, मोपका*`,
+        divider,
+        `${calendar} *दिनांक :* ${dateTimeStr}`,
+        `${person} *नाम:* ${safeName}`,
+        `${memo} *विवरण:* ${safeParticulars}`,
+        `${cash} *प्राप्त:* ₹${formatINR(cashNum)}`,
+        `${receipt} *बिल राशि:* ₹${formatINR(billNum)}`,
+        netLine,
+        divider,
+        balanceLine
+      ];
+
+      return lines.join("\n\n");
+    }
+
+    function openWhatsAppLink(phone10, message) {
+      const clean = normalizePhone(phone10);
+      if (clean.length < 10) {
+        showToast("Please enter a valid 10-digit WhatsApp number.", "error");
+        return;
+      }
+      const cleanPhone = `91${clean}`;
+      const url = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+
+    function showToast(message, variant = "success") {
+      const container = document.getElementById("toastContainer");
+      if (!container) return;
+      const toast = document.createElement("div");
+      const styles =
+        variant === "error"
+          ? "border-rose-500/40 bg-zinc-900 text-rose-300"
+          : variant === "info"
+          ? "border-zinc-700 bg-zinc-900 text-zinc-200"
+          : "border-emerald-500/40 bg-zinc-900 text-emerald-300";
+
+      toast.className = `pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg transition-all duration-300 ${styles}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(8px)";
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function setCloudStatus(state, text) {
+      const dot = document.getElementById("cloudStatusDot");
+      const label = document.getElementById("cloudStatusText");
+      if (label) label.textContent = text;
+      if (!dot) return;
+      dot.className = "h-1.5 w-1.5 rounded-full";
+      if (state === "connected") {
+        dot.classList.add("bg-emerald-500");
+      } else if (state === "error") {
+        dot.classList.add("bg-rose-500");
+      } else {
+        dot.classList.add("bg-amber-400", "animate-pulse");
+      }
+    }
+
+    // Boot UI & Listeners safely
+    function initApp() {
+      const el = {
+        statReceivable: document.getElementById("statReceivable"),
+        statPayable: document.getElementById("statPayable"),
+        statCustomers: document.getElementById("statCustomers"),
+        statEntries: document.getElementById("statEntries"),
+
+        txForm: document.getElementById("txForm"),
+        waNumber: document.getElementById("waNumber"),
+        customerName: document.getElementById("customerName"),
+        prevBalanceBadge: document.getElementById("prevBalanceBadge"),
+        cashReceived: document.getElementById("cashReceived"),
+        billAmount: document.getElementById("billAmount"),
+        netField: document.getElementById("netField"),
+        netStatusLabel: document.getElementById("netStatusLabel"),
+        txParticulars: document.getElementById("txParticulars"),
+        updatedBalancePreview: document.getElementById("updatedBalancePreview"),
+        submitBtn: document.getElementById("submitBtn"),
+        clearFormBtn: document.getElementById("clearFormBtn"),
+
+        customerPhonesList: document.getElementById("customerPhonesList"),
+        customerNamesList: document.getElementById("customerNamesList"),
+
+        waPreviewText: document.getElementById("waPreviewText"),
+        copyPreviewBtn: document.getElementById("copyPreviewBtn"),
+
+        tabLedger: document.getElementById("tabLedger"),
+        tabCustomers: document.getElementById("tabCustomers"),
+        viewLedger: document.getElementById("viewLedger"),
+        viewCustomers: document.getElementById("viewCustomers"),
+        searchInput: document.getElementById("searchInput"),
+        transactionsTbody: document.getElementById("transactionsTbody"),
+        customersTbody: document.getElementById("customersTbody"),
+
+        exportCsvBtn: document.getElementById("exportCsvBtn"),
+        confirmModal: document.getElementById("confirmModal"),
+        confirmCancelBtn: document.getElementById("confirmCancelBtn"),
+        confirmDeleteBtn: document.getElementById("confirmDeleteBtn")
+      };
+
+      function getCurrentInputs() {
+        const cash = Math.max(0, parseFloat(el.cashReceived.value) || 0);
+        const bill = Math.max(0, parseFloat(el.billAmount.value) || 0);
+        const net = Number((cash - bill).toFixed(2));
+        return { cash, bill, net };
+      }
+
+      function recalculateAndPreview() {
+        const phone10 = normalizePhone(el.waNumber.value);
+        const existing = customersMap.get(phone10);
+        const prevBal = existing ? Number(existing.balance) || 0 : 0;
+
+        if (existing) {
+          el.prevBalanceBadge.classList.remove("hidden");
+          const colorClass = prevBal < 0 ? "text-rose-400" : prevBal > 0 ? "text-emerald-400" : "text-zinc-400";
+          const suffix = prevBal < 0 ? " (Due)" : prevBal > 0 ? " (Adv)" : "";
+          el.prevBalanceBadge.className = `font-mono text-[11px] ${colorClass}`;
+          el.prevBalanceBadge.textContent = `Prev: ${formatSignedINR(prevBal)}${suffix}`;
+        } else {
+          el.prevBalanceBadge.classList.add("hidden");
+        }
+
+        const { cash, bill, net } = getCurrentInputs();
+        el.netField.value = formatSignedINR(net);
+
+        if (net < 0) {
+          el.netField.className = "w-full rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 font-mono text-sm font-semibold text-rose-400 cursor-default focus:outline-none transition";
+          el.netStatusLabel.className = "text-[11px] font-medium text-rose-400";
+          el.netStatusLabel.textContent = "Receivable (Customer owes)";
+        } else if (net > 0) {
+          el.netField.className = "w-full rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 font-mono text-sm font-semibold text-emerald-400 cursor-default focus:outline-none transition";
+          el.netStatusLabel.className = "text-[11px] font-medium text-emerald-400";
+          el.netStatusLabel.textContent = "Payable (Advance / Change)";
+        } else {
+          el.netField.className = "w-full rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2.5 font-mono text-sm font-semibold text-zinc-300 cursor-default focus:outline-none transition";
+          el.netStatusLabel.className = "text-[11px] font-medium text-zinc-500";
+          el.netStatusLabel.textContent = "";
+        }
+
+        const updatedBalance = Number((prevBal + net).toFixed(2));
+        el.updatedBalancePreview.textContent = `${formatSignedINR(updatedBalance)}${updatedBalance < 0 ? " (Due)" : updatedBalance > 0 ? " (Advance)" : ""}`;
+        el.updatedBalancePreview.className = `font-mono font-semibold ${
+          updatedBalance < 0 ? "text-rose-400" : updatedBalance > 0 ? "text-emerald-400" : "text-zinc-300"
+        }`;
+
+        el.waPreviewText.textContent = buildWhatsAppMessage({
+          name: el.customerName.value,
+          cashReceived: cash,
+          billAmount: bill,
+          particulars: el.txParticulars.value,
+          updatedBalance,
+          timestamp: Date.now()
+        });
+      }
+
+      function rebuildBalancesAndCustomers() {
+        customersMap.clear();
+        const chronological = [...transactions].sort((a, b) => a.timestamp - b.timestamp);
+
+        for (const tx of chronological) {
+          const phone = tx.phone;
+          if (!phone) continue;
+          const prev = customersMap.get(phone);
+          const runningBalance = Number(((prev ? prev.balance : 0) + tx.net).toFixed(2));
+          tx.balanceAfter = runningBalance;
+
+          customersMap.set(phone, {
+            phone,
+            name: tx.name || (prev ? prev.name : "Unknown"),
+            balance: runningBalance,
+            count: prev ? prev.count + 1 : 1,
+            lastTimestamp: tx.timestamp
+          });
+        }
+
+        // Autocomplete lists
+        el.customerPhonesList.innerHTML = "";
+        el.customerNamesList.innerHTML = "";
+        customersMap.forEach((cust) => {
+          const pOpt = document.createElement("option");
+          pOpt.value = cust.phone;
+          pOpt.textContent = `${cust.name} (${formatSignedINR(cust.balance)})`;
+          el.customerPhonesList.appendChild(pOpt);
+
+          const nOpt = document.createElement("option");
+          nOpt.value = cust.name;
+          nOpt.textContent = `+91 ${cust.phone}`;
+          el.customerNamesList.appendChild(nOpt);
+        });
+
+        // Summary KPIs: balance < 0 = Receivable (rose), balance > 0 = Payable (emerald)
+        let totalRec = 0;
+        let totalPay = 0;
+        customersMap.forEach((c) => {
+          if (c.balance < 0) totalRec += Math.abs(c.balance);
+          else if (c.balance > 0) totalPay += c.balance;
+        });
+        el.statReceivable.textContent = `₹${formatINR(totalRec)}`;
+        el.statPayable.textContent = `₹${formatINR(totalPay)}`;
+        el.statCustomers.textContent = String(customersMap.size);
+        el.statEntries.textContent = String(transactions.length);
+      }
+
+      function renderTransactions() {
+        const q = el.searchInput.value.trim().toLowerCase();
+        const filtered = transactions.filter((tx) => {
+          if (!q) return true;
+          return (
+            tx.name.toLowerCase().includes(q) ||
+            tx.phone.toLowerCase().includes(q) ||
+            tx.particulars.toLowerCase().includes(q)
+          );
+        });
+
+        if (filtered.length === 0) {
+          el.transactionsTbody.innerHTML = `
+            <tr>
+              <td colspan="8" class="px-4 py-12 text-center text-xs text-zinc-500">
+                ${q ? "No matching transactions found." : "No transactions yet. Add your first entry on the left."}
+              </td>
+            </tr>`;
+          return;
+        }
+
+        el.transactionsTbody.innerHTML = filtered
+          .map((tx) => {
+            const netColor = tx.net < 0 ? "text-rose-400" : tx.net > 0 ? "text-emerald-400" : "text-zinc-400";
+            const bal = Number(tx.balanceAfter) || 0;
+            const balColor = bal < 0 ? "text-rose-400" : bal > 0 ? "text-emerald-400" : "text-zinc-400";
+
+            return `
+              <tr class="hover:bg-zinc-800/35 transition">
+                <td class="px-4 py-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+                  ${esc(formatDateTime(tx.timestamp))}
+                </td>
+                <td class="px-4 py-3">
+                  <div class="font-medium text-zinc-100">${esc(tx.name)}</div>
+                  <div class="mt-0.5 font-mono text-[11px] text-zinc-500">+91 ${esc(tx.phone)}</div>
+                </td>
+                <td class="px-4 py-3 text-right font-mono text-zinc-200 whitespace-nowrap">
+                  ₹${formatINR(tx.cashReceived)}
+                </td>
+                <td class="px-4 py-3 text-right font-mono text-zinc-200 whitespace-nowrap">
+                  ₹${formatINR(tx.billAmount)}
+                </td>
+                <td class="px-4 py-3 text-right font-mono font-semibold ${netColor} whitespace-nowrap">
+                  ${formatSignedINR(tx.net)}
+                </td>
+                <td class="px-4 py-3 text-zinc-300 max-w-[180px] truncate" title="${esc(tx.particulars)}">
+                  ${esc(tx.particulars || "—")}
+                </td>
+                <td class="px-4 py-3 text-right font-mono font-medium ${balColor} whitespace-nowrap">
+                  ${formatSignedINR(bal)}
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-action="resend"
+                      data-id="${esc(tx.id)}"
+                      class="rounded-lg border border-zinc-700/80 bg-zinc-800/70 px-2.5 py-1 text-[11px] font-medium text-emerald-400 hover:bg-emerald-500/15 hover:border-emerald-500/40 transition"
+                      title="Reopen WhatsApp link"
+                    >
+                      Resend WA
+                    </button>
+                    <button
+                      type="button"
+                      data-action="delete"
+                      data-id="${esc(tx.id)}"
+                      class="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-500 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400 transition"
+                      title="Delete transaction"
+                    >
+                      <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7" />
+                      </svg>
+                    </button>
+                  </div>
+                </td>
+              </tr>`;
+          })
+          .join("");
+      }
+
+      function renderCustomers() {
+        const q = el.searchInput.value.trim().toLowerCase();
+        const list = Array.from(customersMap.values())
+          .sort((a, b) => (b.lastTimestamp || 0) - (a.lastTimestamp || 0))
+          .filter((c) => {
+            if (!q) return true;
+            return c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q);
+          });
+
+        if (list.length === 0) {
+          el.customersTbody.innerHTML = `
+            <tr>
+              <td colspan="5" class="px-4 py-12 text-center text-xs text-zinc-500">
+                ${q ? "No matching customers found." : "No customers yet."}
+              </td>
+            </tr>`;
+          return;
+        }
+
+        el.customersTbody.innerHTML = list
+          .map((c) => {
+            const balColor = c.balance < 0 ? "text-rose-400" : c.balance > 0 ? "text-emerald-400" : "text-zinc-400";
+            const suffix = c.balance < 0 ? " (Due)" : c.balance > 0 ? " (Adv)" : "";
+
+            return `
+              <tr class="hover:bg-zinc-800/35 transition">
+                <td class="px-4 py-3 font-medium text-zinc-100">${esc(c.name)}</td>
+                <td class="px-4 py-3 font-mono text-zinc-400">+91 ${esc(c.phone)}</td>
+                <td class="px-4 py-3 text-center font-mono text-zinc-400">${c.count}</td>
+                <td class="px-4 py-3 text-right font-mono font-semibold ${balColor}">${formatSignedINR(c.balance)}${suffix}</td>
+                <td class="px-4 py-3 text-right">
+                  <button
+                    type="button"
+                    data-action="select-customer"
+                    data-phone="${esc(c.phone)}"
+                    class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-emerald-500/40 hover:bg-emerald-500/15 hover:text-emerald-300 transition"
+                  >
+                    Load
+                  </button>
+                </td>
+              </tr>`;
+          })
+          .join("");
+      }
+
+      function clearForm() {
+        el.waNumber.value = "";
+        el.customerName.value = "";
+        el.cashReceived.value = "";
+        el.billAmount.value = "";
+        el.txParticulars.value = "";
+        recalculateAndPreview();
+        el.waNumber.focus();
+      }
+
+      function exportToCSV() {
+        if (transactions.length === 0) {
+          showToast("No transactions to export.", "info");
+          return;
+        }
+        const headers = ["Date & Time", "Customer Name", "Phone", "Cash Received", "Bill Amount", "Net", "Particulars"];
+        const rows = transactions.map((tx) => [
+          `"${formatDateTime(tx.timestamp)}"`,
+          `"${String(tx.name).replace(/"/g, '""')}"`,
+          `91${normalizePhone(tx.phone)}`,
+          tx.cashReceived,
+          tx.billAmount,
+          tx.net,
+          `"${String(tx.particulars).replace(/"/g, '""')}"`
+        ]);
+
+        const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `ledgerwa-export-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast("CSV exported successfully.");
+      }
+
+      // Attach UI listeners immediately
+      el.clearFormBtn.addEventListener("click", clearForm);
+      el.exportCsvBtn.addEventListener("click", exportToCSV);
+
+      el.waNumber.addEventListener("input", () => {
+        const phone10 = normalizePhone(el.waNumber.value);
+        const existing = customersMap.get(phone10);
+        if (existing) {
+          el.customerName.value = existing.name;
+        }
+        recalculateAndPreview();
+      });
+
+      el.customerName.addEventListener("input", () => {
+        const typed = el.customerName.value.trim().toLowerCase();
+        if (!el.waNumber.value && typed) {
+          for (const cust of customersMap.values()) {
+            if (cust.name.toLowerCase() === typed) {
+              el.waNumber.value = cust.phone;
+              break;
+            }
+          }
+        }
+        recalculateAndPreview();
+      });
+
+      el.cashReceived.addEventListener("input", recalculateAndPreview);
+      el.billAmount.addEventListener("input", recalculateAndPreview);
+      el.txParticulars.addEventListener("input", recalculateAndPreview);
+
+      el.copyPreviewBtn.addEventListener("click", () => {
+        const ta = document.createElement("textarea");
+        ta.value = el.waPreviewText.textContent;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast("Message copied to clipboard.");
+        } catch {
+          showToast("Could not copy message.", "error");
+        }
+        ta.remove();
+      });
+
+      el.tabLedger.addEventListener("click", () => {
+        el.tabLedger.className = "rounded-lg bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition";
+        el.tabCustomers.className = "rounded-lg px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition";
+        el.viewLedger.classList.remove("hidden");
+        el.viewCustomers.classList.add("hidden");
+      });
+
+      el.tabCustomers.addEventListener("click", () => {
+        el.tabCustomers.className = "rounded-lg bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition";
+        el.tabLedger.className = "rounded-lg px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition";
+        el.viewCustomers.classList.remove("hidden");
+        el.viewLedger.classList.add("hidden");
+      });
+
+      el.searchInput.addEventListener("input", () => {
+        renderTransactions();
+        renderCustomers();
+      });
+
+      el.transactionsTbody.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-action]");
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+        const tx = transactions.find((item) => item.id === id);
+        if (!tx) return;
+
+        if (action === "resend") {
+          const msg = buildWhatsAppMessage({
+            name: tx.name,
+            cashReceived: tx.cashReceived,
+            billAmount: tx.billAmount,
+            particulars: tx.particulars,
+            updatedBalance: tx.balanceAfter,
+            timestamp: tx.timestamp
+          });
+          openWhatsAppLink(tx.phone, msg);
+        } else if (action === "delete") {
+          pendingDeleteId = id;
+          el.confirmModal.classList.remove("hidden");
+          el.confirmModal.classList.add("flex");
+        }
+      });
+
+      el.customersTbody.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-action='select-customer']");
+        if (!btn) return;
+        const cust = customersMap.get(btn.dataset.phone);
+        if (!cust) return;
+        el.waNumber.value = cust.phone;
+        el.customerName.value = cust.name;
+        recalculateAndPreview();
+        el.cashReceived.focus();
+        showToast(`Loaded ${cust.name}`, "info");
+      });
+
+      el.confirmCancelBtn.addEventListener("click", () => {
+        pendingDeleteId = null;
+        el.confirmModal.classList.add("hidden");
+        el.confirmModal.classList.remove("flex");
+      });
+
+      el.confirmDeleteBtn.addEventListener("click", async () => {
+        if (!pendingDeleteId) return;
+        const idToDelete = pendingDeleteId;
+        pendingDeleteId = null;
+        el.confirmModal.classList.add("hidden");
+        el.confirmModal.classList.remove("flex");
+
+        transactions = transactions.filter((t) => t.id !== idToDelete);
+        rebuildBalancesAndCustomers();
+        renderTransactions();
+        renderCustomers();
+        recalculateAndPreview();
+
+        if (db && currentUser && !String(idToDelete).startsWith("local-")) {
+          try {
+            await deleteDoc(doc(db, "artifacts", appId, "users", currentUser.uid, "transactions", idToDelete));
+            showToast("Transaction deleted.");
+          } catch (err) {
+            console.error("Delete failed:", err);
+            showToast("Failed to delete from cloud.", "error");
+          }
+        } else {
+          showToast("Transaction deleted.");
+        }
+      });
+
+      el.txForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const phone = normalizePhone(el.waNumber.value);
+        const name = el.customerName.value.trim();
+        const { cash, bill, net } = getCurrentInputs();
+        const particulars = el.txParticulars.value.trim();
+
+        if (phone.length < 10) {
+          showToast("Enter a valid 10-digit WhatsApp number.", "error");
+          el.waNumber.focus();
+          return;
+        }
+        if (!name) {
+          showToast("Customer name is required.", "error");
+          el.customerName.focus();
+          return;
+        }
+
+        const existing = customersMap.get(phone);
+        const prevBal = existing ? Number(existing.balance) || 0 : 0;
+        const updatedBalance = Number((prevBal + net).toFixed(2));
+        const timestamp = Date.now();
+
+        const txPayload = {
+          phone,
+          name,
+          cashReceived: cash,
+          billAmount: bill,
+          net,
+          particulars,
+          timestamp
+        };
+
+        const formattedMsg = buildWhatsAppMessage({
+          name,
+          cashReceived: cash,
+          billAmount: bill,
+          particulars,
+          updatedBalance,
+          timestamp
+        });
+
+        el.submitBtn.disabled = true;
+        el.submitBtn.classList.add("opacity-70");
+
+        try {
+          if (db && currentUser) {
+            await addDoc(
+              collection(db, "artifacts", appId, "users", currentUser.uid, "transactions"),
+              txPayload
+            );
+            showToast("Saved to cloud & opening WhatsApp.");
+          } else {
+            transactions.unshift(normalizeTx({ id: `local-${timestamp}`, ...txPayload }));
+            rebuildBalancesAndCustomers();
+            renderTransactions();
+            renderCustomers();
+            showToast("Opening WhatsApp (offline mode).", "info");
+          }
+          openWhatsAppLink(phone, formattedMsg);
+          clearForm();
+        } catch (err) {
+          console.error("Save failed:", err);
+          showToast("Cloud save failed. Opening WhatsApp anyway.", "error");
+          openWhatsAppLink(phone, formattedMsg);
+        } finally {
+          el.submitBtn.disabled = false;
+          el.submitBtn.classList.remove("opacity-70");
+        }
+      });
+
+      // Render initial preview immediately
+      recalculateAndPreview();
+
+      // Silent Firebase anonymous auth + real-time listener
+      async function initFirebase() {
+        if (!firebaseConfig) {
+          setCloudStatus("error", "Offline Mode");
+          return;
+        }
+        try {
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+
+          onAuthStateChanged(auth, (user) => {
+            if (!user) {
+              currentUser = null;
+              setCloudStatus("error", "Signed Out");
+              return;
+            }
+
+            currentUser = user;
+            setCloudStatus("connected", "Cloud Synced");
+
+            if (unsubscribeTx) unsubscribeTx();
+            const txCol = collection(db, "artifacts", appId, "users", user.uid, "transactions");
+
+            unsubscribeTx = onSnapshot(
+              txCol,
+              (snapshot) => {
+                const items = [];
+                snapshot.forEach((d) => {
+                  items.push(normalizeTx({ id: d.id, ...d.data() }));
+                });
+                items.sort((a, b) => b.timestamp - a.timestamp);
+                transactions = items;
+
+                rebuildBalancesAndCustomers();
+                renderTransactions();
+                renderCustomers();
+                recalculateAndPreview();
+              },
+              (err) => {
+                console.error("Firestore snapshot error:", err);
+                setCloudStatus("error", "Sync Error");
+                showToast("Cloud sync error. Check permissions.", "error");
+              }
+            );
+          });
+        } catch (err) {
+          console.error("Firebase init failed:", err);
+          setCloudStatus("error", "Offline Mode");
+        }
+      }
+
+      initFirebase();
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
