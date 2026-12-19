@@ -34,6 +34,12 @@
       margin: 0;
     }
     input[type="number"] { -moz-appearance: textfield; }
+    button, input { touch-action: manipulation; }
+    html { scroll-behavior: smooth; }
+    @media (max-width: 639px) {
+      #toastContainer { left: 0.75rem; right: 0.75rem; bottom: 0.75rem; }
+      #toastContainer > div { width: 100%; }
+    }
   </style>
 </head>
 <body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen selection:bg-emerald-500/30 selection:text-emerald-200">
@@ -59,8 +65,22 @@
     </div>
   </div>
 
+  <!-- Transaction Details Modal -->
+  <div id="detailsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4">
+    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-6 shadow-2xl">
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-semibold text-zinc-100">Transaction Details</h3>
+          <p class="mt-0.5 text-xs text-zinc-500">Complete saved entry</p>
+        </div>
+        <button id="closeDetailsBtn" type="button" class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700">Close</button>
+      </div>
+      <div id="detailsContent" class="space-y-2"></div>
+    </div>
+  </div>
+
   <!-- Main App Shell -->
-  <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+  <div class="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-5 lg:px-8">
 
     <!-- Minimal Header (No subtitle, no User ID) -->
     <header class="flex flex-col gap-4 border-b border-zinc-800/80 pb-5 sm:flex-row sm:items-center sm:justify-between">
@@ -114,10 +134,10 @@
       <!-- Left Column: Entry Form & Live WhatsApp Preview -->
       <div class="space-y-5 lg:col-span-5 xl:col-span-4">
 
-        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 shadow-sm">
-          <div class="mb-4 flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-zinc-100">New Transaction</h2>
-            <span class="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] font-mono text-zinc-500">
+        <div id="entryFormCard" class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 sm:p-5 shadow-sm">
+          <div class="mb-4 flex items-center justify-between gap-2">
+            <h2 id="formTitle" class="text-sm font-semibold text-zinc-100">New Transaction</h2>
+            <span id="formModeHint" class="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] font-mono text-zinc-500">
               Enter to Send
             </span>
           </div>
@@ -163,7 +183,7 @@
             </div>
 
             <!-- 3 Fields: Cash Received, Bill Amount, Net (auto-calculated) -->
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <!-- Cash Received -->
               <div>
                 <label for="cashReceived" class="mb-1.5 block text-xs font-medium text-zinc-400">Cash Received</label>
@@ -232,23 +252,43 @@
               <span id="updatedBalancePreview" class="font-mono font-semibold text-zinc-300">₹0</span>
             </div>
 
-            <!-- Submit -->
-            <div class="pt-1 flex items-center gap-2">
+            <!-- Save actions: sending WhatsApp is always optional -->
+            <div class="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
               <button
                 id="submitBtn"
                 type="submit"
-                class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 active:scale-[0.99] transition"
+                name="submitAction"
+                value="send"
+                class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 active:scale-[0.99] transition"
               >
-                <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.01c-.24.68-1.42 1.3-1.96 1.38-.51.08-1.15.11-1.85-.11-.43-.14-.98-.32-1.69-.62-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.76-2.18 1.03-2.48.27-.3.59-.37.79-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.59.84 2.05.91 2.2.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.6.17.3.77 1.27 1.65 2.05 1.13 1.01 2.09 1.32 2.38 1.47.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.39-.25.67-.15.27.1 1.73.81 2.02.96.3.15.49.22.57.35.07.12.07.72-.17 1.4z" />
                 </svg>
-                Save &amp; Send WhatsApp
+                <span id="submitBtnLabel">Save &amp; Send WhatsApp</span>
+              </button>
+              <button
+                id="saveOnlyBtn"
+                type="submit"
+                name="submitAction"
+                value="save"
+                class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-sm font-semibold text-zinc-100 hover:border-emerald-500/40 hover:bg-zinc-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition"
+              >
+                Save to DB Only
+              </button>
+            </div>
+            <div class="flex items-center justify-end gap-2">
+              <button
+                id="cancelEditBtn"
+                type="button"
+                class="hidden min-h-10 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/15 transition"
+              >
+                Cancel Edit
               </button>
               <button
                 id="clearFormBtn"
                 type="button"
                 title="Clear Form"
-                class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition"
+                class="min-h-10 rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition"
               >
                 Clear
               </button>
@@ -280,18 +320,18 @@
 
           <!-- Tabs & Search -->
           <div class="flex flex-col gap-3 border-b border-zinc-800 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div class="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+            <div class="grid w-full grid-cols-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1 sm:inline-flex sm:w-auto">
               <button
                 id="tabLedger"
                 type="button"
-                class="rounded-lg bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition"
+                class="rounded-lg bg-zinc-800 px-2.5 py-2 text-xs font-medium text-zinc-100 transition sm:px-3.5 sm:py-1.5"
               >
                 Recent Transactions
               </button>
               <button
                 id="tabCustomers"
                 type="button"
-                class="rounded-lg px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition"
+                class="rounded-lg px-2.5 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition sm:px-3.5 sm:py-1.5"
               >
                 Customer Summary
               </button>
@@ -310,53 +350,65 @@
             </div>
           </div>
 
-          <!-- Recent Transactions Table -->
-          <div id="viewLedger" class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="border-b border-zinc-800/80 bg-zinc-950/60 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                <tr>
-                  <th class="px-4 py-3 whitespace-nowrap">Date &amp; Time</th>
-                  <th class="px-4 py-3">Customer Name</th>
-                  <th class="px-4 py-3 text-right whitespace-nowrap">Cash Received</th>
-                  <th class="px-4 py-3 text-right whitespace-nowrap">Bill Amount</th>
-                  <th class="px-4 py-3 text-right whitespace-nowrap">Net</th>
-                  <th class="px-4 py-3">Particulars</th>
-                  <th class="px-4 py-3 text-right whitespace-nowrap">Balance After</th>
-                  <th class="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="transactionsTbody" class="divide-y divide-zinc-800/60">
-                <tr>
-                  <td colspan="8" class="px-4 py-12 text-center text-sm text-zinc-500">
-                    No transactions yet. Add your first entry on the left.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <!-- Recent Transactions: compact table on desktop, cards on mobile -->
+          <div id="viewLedger" class="p-3 sm:p-4">
+            <div class="hidden md:block">
+              <table class="w-full table-fixed text-left text-xs">
+                <colgroup>
+                  <col style="width:18%" />
+                  <col style="width:24%" />
+                  <col style="width:14%" />
+                  <col style="width:17%" />
+                  <col style="width:27%" />
+                </colgroup>
+                <thead class="border-b border-zinc-800/80 bg-zinc-950/60 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                  <tr>
+                    <th class="px-2 py-3">Date &amp; Time</th>
+                    <th class="px-2 py-3">Customer</th>
+                    <th class="px-2 py-3 text-right">Net</th>
+                    <th class="px-2 py-3 text-right">Balance</th>
+                    <th class="px-2 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="transactionsTbody" class="divide-y divide-zinc-800/60">
+                  <tr><td colspan="5" class="px-3 py-12 text-center text-sm text-zinc-500">No transactions yet. Add your first entry on the left.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="transactionsMobileList" class="space-y-3 md:hidden">
+              <div class="rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-10 text-center text-sm text-zinc-500">No transactions yet. Add your first entry above.</div>
+            </div>
           </div>
 
-          <!-- Customer Summary Table -->
-          <div id="viewCustomers" class="hidden overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="border-b border-zinc-800/80 bg-zinc-950/60 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                <tr>
-                  <th class="px-4 py-3">Customer Name</th>
-                  <th class="px-4 py-3">WhatsApp</th>
-                  <th class="px-4 py-3 text-center">Entries</th>
-                  <th class="px-4 py-3 text-right">Balance</th>
-                  <th class="px-4 py-3 text-right">Quick Load</th>
-                </tr>
-              </thead>
-              <tbody id="customersTbody" class="divide-y divide-zinc-800/60">
-                <tr>
-                  <td colspan="5" class="px-4 py-12 text-center text-sm text-zinc-500">
-                    No customers yet. Add your first transaction on the left.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <!-- Customer Summary: compact table on desktop, cards on mobile -->
+          <div id="viewCustomers" class="hidden p-3 sm:p-4">
+            <div class="hidden md:block">
+              <table class="w-full table-fixed text-left text-xs">
+                <colgroup>
+                  <col style="width:28%" />
+                  <col style="width:23%" />
+                  <col style="width:13%" />
+                  <col style="width:21%" />
+                  <col style="width:15%" />
+                </colgroup>
+                <thead class="border-b border-zinc-800/80 bg-zinc-950/60 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                  <tr>
+                    <th class="px-2 py-3">Customer</th>
+                    <th class="px-2 py-3">WhatsApp</th>
+                    <th class="px-2 py-3 text-center">Entries</th>
+                    <th class="px-2 py-3 text-right">Balance</th>
+                    <th class="px-2 py-3 text-right">Quick Load</th>
+                  </tr>
+                </thead>
+                <tbody id="customersTbody" class="divide-y divide-zinc-800/60">
+                  <tr><td colspan="5" class="px-3 py-12 text-center text-sm text-zinc-500">No customers yet. Add your first transaction on the left.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="customersMobileList" class="space-y-3 md:hidden">
+              <div class="rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-10 text-center text-sm text-zinc-500">No customers yet. Add your first transaction above.</div>
+            </div>
           </div>
-
         </div>
       </div>
     </main>
@@ -370,6 +422,7 @@
       getFirestore,
       collection,
       addDoc,
+      updateDoc,
       deleteDoc,
       doc,
       onSnapshot
@@ -395,6 +448,7 @@
     let transactions = [];
     let customersMap = new Map();
     let pendingDeleteId = null;
+    let editingTxId = null;
 
     // Helpers
     function normalizePhone(raw) {
@@ -594,6 +648,8 @@
         statEntries: document.getElementById("statEntries"),
 
         txForm: document.getElementById("txForm"),
+        formTitle: document.getElementById("formTitle"),
+        formModeHint: document.getElementById("formModeHint"),
         waNumber: document.getElementById("waNumber"),
         customerName: document.getElementById("customerName"),
         prevBalanceBadge: document.getElementById("prevBalanceBadge"),
@@ -604,6 +660,9 @@
         txParticulars: document.getElementById("txParticulars"),
         updatedBalancePreview: document.getElementById("updatedBalancePreview"),
         submitBtn: document.getElementById("submitBtn"),
+        submitBtnLabel: document.getElementById("submitBtnLabel"),
+        saveOnlyBtn: document.getElementById("saveOnlyBtn"),
+        cancelEditBtn: document.getElementById("cancelEditBtn"),
         clearFormBtn: document.getElementById("clearFormBtn"),
 
         customerPhonesList: document.getElementById("customerPhonesList"),
@@ -618,7 +677,12 @@
         viewCustomers: document.getElementById("viewCustomers"),
         searchInput: document.getElementById("searchInput"),
         transactionsTbody: document.getElementById("transactionsTbody"),
+        transactionsMobileList: document.getElementById("transactionsMobileList"),
         customersTbody: document.getElementById("customersTbody"),
+        customersMobileList: document.getElementById("customersMobileList"),
+        detailsModal: document.getElementById("detailsModal"),
+        detailsContent: document.getElementById("detailsContent"),
+        closeDetailsBtn: document.getElementById("closeDetailsBtn"),
 
         exportCsvBtn: document.getElementById("exportCsvBtn"),
         confirmModal: document.getElementById("confirmModal"),
@@ -633,10 +697,33 @@
         return { cash, bill, net };
       }
 
+      // Balance immediately before the edited transaction in ledger order.
+      // This keeps previews/messages correct even when an older entry is edited.
+      function getBalanceBeforeTransaction(phone, targetTx) {
+        let balance = 0;
+        const ordered = [...transactions].sort((a, b) => a.timestamp - b.timestamp);
+        for (const item of ordered) {
+          if (targetTx && item.id === targetTx.id) break;
+          if (item.phone === phone) balance += Number(item.net) || 0;
+        }
+        return Number(balance.toFixed(2));
+      }
+
+      function formatShortDateTime(ts) {
+        if (!ts) return "—";
+        const d = new Date(ts);
+        const date = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getFullYear()).slice(-2)}`;
+        const time = d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }).toLowerCase();
+        return `${date} ${time}`;
+      }
+
       function recalculateAndPreview() {
         const phone10 = normalizePhone(el.waNumber.value);
         const existing = customersMap.get(phone10);
-        const prevBal = existing ? Number(existing.balance) || 0 : 0;
+        const editingTx = editingTxId ? transactions.find((tx) => tx.id === editingTxId) : null;
+        const prevBal = editingTx
+          ? getBalanceBeforeTransaction(phone10, editingTx)
+          : existing ? Number(existing.balance) || 0 : 0;
 
         if (existing) {
           el.prevBalanceBadge.classList.remove("hidden");
@@ -677,7 +764,7 @@
           billAmount: bill,
           particulars: el.txParticulars.value,
           updatedBalance,
-          timestamp: Date.now()
+          timestamp: editingTx ? editingTx.timestamp : Date.now()
         });
       }
 
@@ -729,6 +816,69 @@
         el.statEntries.textContent = String(transactions.length);
       }
 
+      function transactionActionButtons(tx, mobile = false) {
+        const base = "inline-flex items-center justify-center rounded-lg border text-[10px] font-medium transition min-h-8 px-2";
+        const layout = mobile ? "w-full" : "";
+        return `
+          <button type="button" data-action="view" data-id="${esc(tx.id)}" class="${base} ${layout} border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700" title="View full details">View</button>
+          <button type="button" data-action="edit" data-id="${esc(tx.id)}" class="${base} ${layout} border-sky-500/30 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20" title="Edit transaction">Edit</button>
+          <button type="button" data-action="resend" data-id="${esc(tx.id)}" class="${base} ${layout} border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20" title="Open WhatsApp message">Send WA</button>
+          <button type="button" data-action="delete" data-id="${esc(tx.id)}" class="${base} ${layout} border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20" title="Delete transaction">Delete</button>`;
+      }
+
+      function openTransactionDetails(tx) {
+        const balance = Number(tx.balanceAfter) || 0;
+        const netColor = tx.net < 0 ? "text-rose-400" : tx.net > 0 ? "text-emerald-400" : "text-zinc-200";
+        const balanceColor = balance < 0 ? "text-rose-400" : balance > 0 ? "text-emerald-400" : "text-zinc-200";
+        const fields = [
+          ["Date & Time", formatDateTime(tx.timestamp)],
+          ["Customer Name", tx.name],
+          ["WhatsApp Number", `+91 ${tx.phone}`],
+          ["Cash Received", `₹${formatINR(tx.cashReceived)}`],
+          ["Bill Amount", `₹${formatINR(tx.billAmount)}`],
+          ["Particulars", tx.particulars || "—"]
+        ];
+        el.detailsContent.innerHTML = fields.map(([label, value]) => `
+          <div class="flex items-start justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
+            <span class="text-xs text-zinc-500">${esc(label)}</span>
+            <span class="max-w-[65%] break-words text-right text-xs font-medium text-zinc-200">${esc(value)}</span>
+          </div>`).join("") + `
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+              <p class="text-[11px] text-zinc-500">Net</p>
+              <p class="mt-1 font-mono text-sm font-semibold ${netColor}">${formatSignedINR(tx.net)}</p>
+            </div>
+            <div class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+              <p class="text-[11px] text-zinc-500">Balance After</p>
+              <p class="mt-1 font-mono text-sm font-semibold ${balanceColor}">${formatSignedINR(balance)}</p>
+            </div>
+          </div>`;
+        el.detailsModal.classList.remove("hidden");
+        el.detailsModal.classList.add("flex");
+      }
+
+      function closeTransactionDetails() {
+        el.detailsModal.classList.add("hidden");
+        el.detailsModal.classList.remove("flex");
+      }
+
+      function beginEditing(tx) {
+        editingTxId = tx.id;
+        el.waNumber.value = tx.phone;
+        el.customerName.value = tx.name;
+        el.cashReceived.value = tx.cashReceived ? String(tx.cashReceived) : "";
+        el.billAmount.value = tx.billAmount ? String(tx.billAmount) : "";
+        el.txParticulars.value = tx.particulars || "";
+        el.formTitle.textContent = "Edit Transaction";
+        el.formModeHint.textContent = "Update existing entry";
+        el.submitBtnLabel.textContent = "Update & Send WhatsApp";
+        el.saveOnlyBtn.textContent = "Update Only";
+        el.cancelEditBtn.classList.remove("hidden");
+        recalculateAndPreview();
+        document.getElementById("entryFormCard").scrollIntoView({ behavior: "smooth", block: "start" });
+        el.waNumber.focus({ preventScroll: true });
+      }
+
       function renderTransactions() {
         const q = el.searchInput.value.trim().toLowerCase();
         const filtered = transactions.filter((tx) => {
@@ -741,127 +891,118 @@
         });
 
         if (filtered.length === 0) {
-          el.transactionsTbody.innerHTML = `
-            <tr>
-              <td colspan="8" class="px-4 py-12 text-center text-xs text-zinc-500">
-                ${q ? "No matching transactions found." : "No transactions yet. Add your first entry on the left."}
-              </td>
-            </tr>`;
+          const emptyText = q ? "No matching transactions found." : "No transactions yet. Add your first entry above.";
+          el.transactionsTbody.innerHTML = `<tr><td colspan="5" class="px-3 py-12 text-center text-xs text-zinc-500">${emptyText}</td></tr>`;
+          el.transactionsMobileList.innerHTML = `<div class="rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-10 text-center text-sm text-zinc-500">${emptyText}</div>`;
           return;
         }
 
-        el.transactionsTbody.innerHTML = filtered
-          .map((tx) => {
-            const netColor = tx.net < 0 ? "text-rose-400" : tx.net > 0 ? "text-emerald-400" : "text-zinc-400";
-            const bal = Number(tx.balanceAfter) || 0;
-            const balColor = bal < 0 ? "text-rose-400" : bal > 0 ? "text-emerald-400" : "text-zinc-400";
+        el.transactionsTbody.innerHTML = filtered.map((tx) => {
+          const netColor = tx.net < 0 ? "text-rose-400" : tx.net > 0 ? "text-emerald-400" : "text-zinc-300";
+          const bal = Number(tx.balanceAfter) || 0;
+          const balColor = bal < 0 ? "text-rose-400" : bal > 0 ? "text-emerald-400" : "text-zinc-300";
+          return `
+            <tr class="align-top hover:bg-zinc-800/35 transition">
+              <td class="px-2 py-3 text-[10px] leading-4 text-zinc-400">${esc(formatShortDateTime(tx.timestamp))}</td>
+              <td class="px-2 py-3 min-w-0">
+                <div class="break-words font-medium text-zinc-100">${esc(tx.name)}</div>
+                <div class="mt-0.5 font-mono text-[10px] text-zinc-500">+91 ${esc(tx.phone)}</div>
+              </td>
+              <td class="px-2 py-3 text-right font-mono text-[11px] font-semibold ${netColor}">${formatSignedINR(tx.net)}</td>
+              <td class="px-2 py-3 text-right font-mono text-[11px] font-medium ${balColor}">${formatSignedINR(bal)}</td>
+              <td class="px-2 py-2"><div class="flex flex-wrap justify-end gap-1">${transactionActionButtons(tx)}</div></td>
+            </tr>`;
+        }).join("");
 
-            return `
-              <tr class="hover:bg-zinc-800/35 transition">
-                <td class="px-4 py-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
-                  ${esc(formatDateTime(tx.timestamp))}
-                </td>
-                <td class="px-4 py-3">
-                  <div class="font-medium text-zinc-100">${esc(tx.name)}</div>
-                  <div class="mt-0.5 font-mono text-[11px] text-zinc-500">+91 ${esc(tx.phone)}</div>
-                </td>
-                <td class="px-4 py-3 text-right font-mono text-zinc-200 whitespace-nowrap">
-                  ₹${formatINR(tx.cashReceived)}
-                </td>
-                <td class="px-4 py-3 text-right font-mono text-zinc-200 whitespace-nowrap">
-                  ₹${formatINR(tx.billAmount)}
-                </td>
-                <td class="px-4 py-3 text-right font-mono font-semibold ${netColor} whitespace-nowrap">
-                  ${formatSignedINR(tx.net)}
-                </td>
-                <td class="px-4 py-3 text-zinc-300 max-w-[180px] truncate" title="${esc(tx.particulars)}">
-                  ${esc(tx.particulars || "—")}
-                </td>
-                <td class="px-4 py-3 text-right font-mono font-medium ${balColor} whitespace-nowrap">
-                  ${formatSignedINR(bal)}
-                </td>
-                <td class="px-4 py-3 text-right whitespace-nowrap">
-                  <div class="inline-flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      data-action="resend"
-                      data-id="${esc(tx.id)}"
-                      class="rounded-lg border border-zinc-700/80 bg-zinc-800/70 px-2.5 py-1 text-[11px] font-medium text-emerald-400 hover:bg-emerald-500/15 hover:border-emerald-500/40 transition"
-                      title="Reopen WhatsApp link"
-                    >
-                      Resend WA
-                    </button>
-                    <button
-                      type="button"
-                      data-action="delete"
-                      data-id="${esc(tx.id)}"
-                      class="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-500 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400 transition"
-                      title="Delete transaction"
-                    >
-                      <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7" />
-                      </svg>
-                    </button>
-                  </div>
-                </td>
-              </tr>`;
-          })
-          .join("");
+        el.transactionsMobileList.innerHTML = filtered.map((tx) => {
+          const netColor = tx.net < 0 ? "text-rose-400" : tx.net > 0 ? "text-emerald-400" : "text-zinc-300";
+          const bal = Number(tx.balanceAfter) || 0;
+          const balColor = bal < 0 ? "text-rose-400" : bal > 0 ? "text-emerald-400" : "text-zinc-300";
+          return `
+            <article class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5 shadow-sm">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <h3 class="break-words text-sm font-semibold text-zinc-100">${esc(tx.name)}</h3>
+                  <p class="mt-0.5 font-mono text-[11px] text-zinc-500">+91 ${esc(tx.phone)}</p>
+                </div>
+                <div class="shrink-0 text-right">
+                  <p class="font-mono text-sm font-semibold ${netColor}">${formatSignedINR(tx.net)}</p>
+                  <p class="mt-0.5 text-[10px] text-zinc-500">Net</p>
+                </div>
+              </div>
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5 text-[11px]">
+                <span class="text-zinc-500">${esc(formatDateTime(tx.timestamp))}</span>
+                <span class="font-mono ${balColor}">Balance: ${formatSignedINR(bal)}</span>
+              </div>
+              <p class="mt-2 truncate text-xs text-zinc-400">${esc(tx.particulars || "No particulars")}</p>
+              <div class="mt-3 grid grid-cols-2 gap-2">${transactionActionButtons(tx, true)}</div>
+            </article>`;
+        }).join("");
       }
 
       function renderCustomers() {
         const q = el.searchInput.value.trim().toLowerCase();
         const list = Array.from(customersMap.values())
           .sort((a, b) => (b.lastTimestamp || 0) - (a.lastTimestamp || 0))
-          .filter((c) => {
-            if (!q) return true;
-            return c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q);
-          });
+          .filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q));
 
         if (list.length === 0) {
-          el.customersTbody.innerHTML = `
-            <tr>
-              <td colspan="5" class="px-4 py-12 text-center text-xs text-zinc-500">
-                ${q ? "No matching customers found." : "No customers yet."}
-              </td>
-            </tr>`;
+          const emptyText = q ? "No matching customers found." : "No customers yet. Add your first transaction above.";
+          el.customersTbody.innerHTML = `<tr><td colspan="5" class="px-3 py-12 text-center text-xs text-zinc-500">${emptyText}</td></tr>`;
+          el.customersMobileList.innerHTML = `<div class="rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-10 text-center text-sm text-zinc-500">${emptyText}</div>`;
           return;
         }
 
-        el.customersTbody.innerHTML = list
-          .map((c) => {
-            const balColor = c.balance < 0 ? "text-rose-400" : c.balance > 0 ? "text-emerald-400" : "text-zinc-400";
-            const suffix = c.balance < 0 ? " (Due)" : c.balance > 0 ? " (Adv)" : "";
+        el.customersTbody.innerHTML = list.map((c) => {
+          const balColor = c.balance < 0 ? "text-rose-400" : c.balance > 0 ? "text-emerald-400" : "text-zinc-300";
+          return `
+            <tr class="hover:bg-zinc-800/35 transition">
+              <td class="px-2 py-3 font-medium text-zinc-100">${esc(c.name)}</td>
+              <td class="px-2 py-3 font-mono text-[11px] text-zinc-400">+91 ${esc(c.phone)}</td>
+              <td class="px-2 py-3 text-center font-mono text-zinc-400">${c.count}</td>
+              <td class="px-2 py-3 text-right font-mono font-semibold ${balColor}">${formatSignedINR(c.balance)}</td>
+              <td class="px-2 py-3 text-right">
+                <button type="button" data-action="select-customer" data-phone="${esc(c.phone)}" class="min-h-9 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-emerald-500/40 hover:bg-emerald-500/15 hover:text-emerald-300 transition">Load</button>
+              </td>
+            </tr>`;
+        }).join("");
 
-            return `
-              <tr class="hover:bg-zinc-800/35 transition">
-                <td class="px-4 py-3 font-medium text-zinc-100">${esc(c.name)}</td>
-                <td class="px-4 py-3 font-mono text-zinc-400">+91 ${esc(c.phone)}</td>
-                <td class="px-4 py-3 text-center font-mono text-zinc-400">${c.count}</td>
-                <td class="px-4 py-3 text-right font-mono font-semibold ${balColor}">${formatSignedINR(c.balance)}${suffix}</td>
-                <td class="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    data-action="select-customer"
-                    data-phone="${esc(c.phone)}"
-                    class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-emerald-500/40 hover:bg-emerald-500/15 hover:text-emerald-300 transition"
-                  >
-                    Load
-                  </button>
-                </td>
-              </tr>`;
-          })
-          .join("");
+        el.customersMobileList.innerHTML = list.map((c) => {
+          const balColor = c.balance < 0 ? "text-rose-400" : c.balance > 0 ? "text-emerald-400" : "text-zinc-300";
+          const suffix = c.balance < 0 ? "Due" : c.balance > 0 ? "Advance" : "Settled";
+          return `
+            <article class="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <h3 class="break-words text-sm font-semibold text-zinc-100">${esc(c.name)}</h3>
+                  <p class="mt-1 font-mono text-[11px] text-zinc-500">+91 ${esc(c.phone)}</p>
+                </div>
+                <div class="shrink-0 text-right">
+                  <p class="font-mono text-sm font-semibold ${balColor}">${formatSignedINR(c.balance)}</p>
+                  <p class="mt-0.5 text-[10px] text-zinc-500">${suffix}</p>
+                </div>
+              </div>
+              <div class="mt-3 flex items-center justify-between border-t border-zinc-800/80 pt-2.5">
+                <span class="text-xs text-zinc-500">${c.count} entr${c.count === 1 ? "y" : "ies"}</span>
+                <button type="button" data-action="select-customer" data-phone="${esc(c.phone)}" class="min-h-10 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 transition">Load customer</button>
+              </div>
+            </article>`;
+        }).join("");
       }
 
       function clearForm() {
+        editingTxId = null;
+        el.formTitle.textContent = "New Transaction";
+        el.formModeHint.textContent = "Enter to Send";
+        el.submitBtnLabel.textContent = "Save & Send WhatsApp";
+        el.saveOnlyBtn.textContent = "Save to DB Only";
+        el.cancelEditBtn.classList.add("hidden");
         el.waNumber.value = "";
         el.customerName.value = "";
         el.cashReceived.value = "";
         el.billAmount.value = "";
         el.txParticulars.value = "";
         recalculateAndPreview();
-        el.waNumber.focus();
       }
 
       function exportToCSV() {
@@ -895,6 +1036,14 @@
 
       // Attach UI listeners immediately
       el.clearFormBtn.addEventListener("click", clearForm);
+      el.cancelEditBtn.addEventListener("click", clearForm);
+      el.closeDetailsBtn.addEventListener("click", closeTransactionDetails);
+      el.detailsModal.addEventListener("click", (e) => {
+        if (e.target === el.detailsModal) closeTransactionDetails();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeTransactionDetails();
+      });
       el.exportCsvBtn.addEventListener("click", exportToCSV);
 
       el.waNumber.addEventListener("input", () => {
@@ -938,15 +1087,15 @@
       });
 
       el.tabLedger.addEventListener("click", () => {
-        el.tabLedger.className = "rounded-lg bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition";
-        el.tabCustomers.className = "rounded-lg px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition";
+        el.tabLedger.className = "rounded-lg bg-zinc-800 px-2.5 py-2 text-xs font-medium text-zinc-100 transition sm:px-3.5 sm:py-1.5";
+        el.tabCustomers.className = "rounded-lg px-2.5 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition sm:px-3.5 sm:py-1.5";
         el.viewLedger.classList.remove("hidden");
         el.viewCustomers.classList.add("hidden");
       });
 
       el.tabCustomers.addEventListener("click", () => {
-        el.tabCustomers.className = "rounded-lg bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-100 transition";
-        el.tabLedger.className = "rounded-lg px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition";
+        el.tabCustomers.className = "rounded-lg bg-zinc-800 px-2.5 py-2 text-xs font-medium text-zinc-100 transition sm:px-3.5 sm:py-1.5";
+        el.tabLedger.className = "rounded-lg px-2.5 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition sm:px-3.5 sm:py-1.5";
         el.viewCustomers.classList.remove("hidden");
         el.viewLedger.classList.add("hidden");
       });
@@ -956,7 +1105,7 @@
         renderCustomers();
       });
 
-      el.transactionsTbody.addEventListener("click", (e) => {
+      function handleTransactionAction(e) {
         const btn = e.target.closest("button[data-action]");
         if (!btn) return;
         const action = btn.dataset.action;
@@ -964,7 +1113,12 @@
         const tx = transactions.find((item) => item.id === id);
         if (!tx) return;
 
-        if (action === "resend") {
+        if (action === "view") {
+          openTransactionDetails(tx);
+        } else if (action === "edit") {
+          closeTransactionDetails();
+          beginEditing(tx);
+        } else if (action === "resend") {
           const msg = buildWhatsAppMessage({
             name: tx.name,
             cashReceived: tx.cashReceived,
@@ -979,19 +1133,26 @@
           el.confirmModal.classList.remove("hidden");
           el.confirmModal.classList.add("flex");
         }
-      });
+      }
 
-      el.customersTbody.addEventListener("click", (e) => {
+      el.transactionsTbody.addEventListener("click", handleTransactionAction);
+      el.transactionsMobileList.addEventListener("click", handleTransactionAction);
+
+      function handleCustomerLoad(e) {
         const btn = e.target.closest("button[data-action='select-customer']");
         if (!btn) return;
         const cust = customersMap.get(btn.dataset.phone);
         if (!cust) return;
+        clearForm();
         el.waNumber.value = cust.phone;
         el.customerName.value = cust.name;
         recalculateAndPreview();
-        el.cashReceived.focus();
+        el.cashReceived.focus({ preventScroll: true });
         showToast(`Loaded ${cust.name}`, "info");
-      });
+      }
+
+      el.customersTbody.addEventListener("click", handleCustomerLoad);
+      el.customersMobileList.addEventListener("click", handleCustomerLoad);
 
       el.confirmCancelBtn.addEventListener("click", () => {
         pendingDeleteId = null;
@@ -1007,6 +1168,7 @@
         el.confirmModal.classList.remove("flex");
 
         transactions = transactions.filter((t) => t.id !== idToDelete);
+        if (editingTxId === idToDelete) clearForm();
         rebuildBalancesAndCustomers();
         renderTransactions();
         renderCustomers();
@@ -1027,13 +1189,14 @@
 
       el.txForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-
+        const submitAction = e.submitter && e.submitter.value === "save" ? "save" : "send";
+        const editingTx = editingTxId ? transactions.find((tx) => tx.id === editingTxId) : null;
         const phone = normalizePhone(el.waNumber.value);
         const name = el.customerName.value.trim();
         const { cash, bill, net } = getCurrentInputs();
         const particulars = el.txParticulars.value.trim();
 
-        if (phone.length < 10) {
+        if (phone.length !== 10) {
           showToast("Enter a valid 10-digit WhatsApp number.", "error");
           el.waNumber.focus();
           return;
@@ -1043,11 +1206,18 @@
           el.customerName.focus();
           return;
         }
+        if (!particulars) {
+          showToast("Particulars are required.", "error");
+          el.txParticulars.focus();
+          return;
+        }
 
         const existing = customersMap.get(phone);
-        const prevBal = existing ? Number(existing.balance) || 0 : 0;
-        const updatedBalance = Number((prevBal + net).toFixed(2));
-        const timestamp = Date.now();
+        const previousBalance = editingTx
+          ? getBalanceBeforeTransaction(phone, editingTx)
+          : existing ? Number(existing.balance) || 0 : 0;
+        const updatedBalance = Number((previousBalance + net).toFixed(2));
+        const timestamp = editingTx ? editingTx.timestamp : Date.now();
 
         const txPayload = {
           phone,
@@ -1069,31 +1239,61 @@
         });
 
         el.submitBtn.disabled = true;
-        el.submitBtn.classList.add("opacity-70");
+        el.saveOnlyBtn.disabled = true;
+        el.submitBtn.classList.add("opacity-60", "cursor-not-allowed");
+        el.saveOnlyBtn.classList.add("opacity-60", "cursor-not-allowed");
 
         try {
-          if (db && currentUser) {
+          if (editingTx) {
+            if (db && currentUser && !String(editingTx.id).startsWith("local-")) {
+              await updateDoc(
+                doc(db, "artifacts", appId, "users", currentUser.uid, "transactions", editingTx.id),
+                txPayload
+              );
+            } else {
+              const index = transactions.findIndex((tx) => tx.id === editingTx.id);
+              if (index !== -1) transactions[index] = normalizeTx({ id: editingTx.id, ...txPayload });
+              rebuildBalancesAndCustomers();
+              renderTransactions();
+              renderCustomers();
+              recalculateAndPreview();
+            }
+          } else if (db && currentUser) {
             await addDoc(
               collection(db, "artifacts", appId, "users", currentUser.uid, "transactions"),
               txPayload
             );
-            showToast("Saved to cloud & opening WhatsApp.");
           } else {
             transactions.unshift(normalizeTx({ id: `local-${timestamp}`, ...txPayload }));
             rebuildBalancesAndCustomers();
             renderTransactions();
             renderCustomers();
-            showToast("Opening WhatsApp (offline mode).", "info");
           }
-          openWhatsAppLink(phone, formattedMsg);
+
+          const savedToCloud = !!(db && currentUser && (!editingTx || !String(editingTx.id).startsWith("local-")));
+          if (submitAction === "send") {
+            showToast(savedToCloud ? "Saved successfully. Opening WhatsApp." : "Saved in this session only (offline). Opening WhatsApp.", savedToCloud ? "success" : "info");
+            openWhatsAppLink(phone, formattedMsg);
+          } else {
+            const message = savedToCloud
+              ? (editingTx ? "Updated in cloud. WhatsApp was not opened." : "Saved to cloud. You can send it later from the transaction list.")
+              : "Saved in this session only (offline; not synced).";
+            showToast(message, savedToCloud ? "success" : "info");
+          }
           clearForm();
         } catch (err) {
-          console.error("Save failed:", err);
-          showToast("Cloud save failed. Opening WhatsApp anyway.", "error");
-          openWhatsAppLink(phone, formattedMsg);
+          console.error(editingTx ? "Update failed:" : "Save failed:", err);
+          if (!editingTx && submitAction === "send") {
+            showToast("Cloud save failed. Opening WhatsApp anyway.", "error");
+            openWhatsAppLink(phone, formattedMsg);
+          } else {
+            showToast("Could not save changes. Please check your cloud connection and try again.", "error");
+          }
         } finally {
           el.submitBtn.disabled = false;
-          el.submitBtn.classList.remove("opacity-70");
+          el.saveOnlyBtn.disabled = false;
+          el.submitBtn.classList.remove("opacity-60", "cursor-not-allowed");
+          el.saveOnlyBtn.classList.remove("opacity-60", "cursor-not-allowed");
         }
       });
 
